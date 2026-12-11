@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # SPDX-FileCopyrightText: Copyright contributors to the vLLM project
-"""Inkling2: platform-specific implementations live under `nvidia/` and
-`amd/` (ROCm); configs, processing, quantization metadata and the DSpark
-speculator are shared."""
+"""Inkling2: platform-specific implementations live under `nvidia/`, `amd/`
+(ROCm) and `cpu/` (the NVIDIA model on PyTorch ops); configs, processing,
+quantization metadata and the DSpark speculator are shared."""
 
 from importlib import import_module
 from typing import TYPE_CHECKING
@@ -46,6 +46,15 @@ _MODULES = {
 # ROCm has no looped model: `amd/model.py` names the loop architecture and
 # rejects looped checkpoints.
 _AMD_MODULES = {**_MODULES, "Inkling2LoopForConditionalGeneration": "model"}
+# CPU: the model classes (and the ops they use) come from `cpu/`; the other
+# exports stay NVIDIA's (not supported on CPU).
+_CPU_MODULES = {
+    "Inkling2ForConditionalGeneration": "cpu.model",
+    "Inkling2LoopForConditionalGeneration": "cpu.loop",
+    "attn_res": "cpu.ops",
+    "rms_norm": "cpu.ops",
+    "short_conv": "cpu.ops",
+}
 
 __all__ = [
     "Inkling2DSparkModel",
@@ -74,6 +83,8 @@ def __getattr__(name: str):
 
         if current_platform.is_rocm():
             module = f"{__name__}.amd.{_AMD_MODULES[name]}"
+        elif current_platform.is_cpu() and name in _CPU_MODULES:
+            module = f"{__name__}.{_CPU_MODULES[name]}"
         else:
             module = f"{__name__}.nvidia.{_MODULES[name]}"
         return getattr(import_module(module), name)
